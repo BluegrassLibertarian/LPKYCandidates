@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>LPKY County Affiliates</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <style>
+    html, body {
+      height: 100%;
+      margin: 0;
+      padding: 0;
+      font-family: "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+      display: flex;
+      flex-direction: column;
+      color: #222;
+    }
+
+    #banner {
+      width: 100%;
+      height: 60px;
+      background: linear-gradient(90deg, #FFD700, #F8D000);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0 20px;
+      box-sizing: border-box;
+      box-shadow: 0 2px 4px rgba(0,0,0,0.2);
+      flex-wrap: wrap;
+      text-align: center;
+      gap: 12px;
+    }
+
+    #banner h1 {
+      margin: 0;
+      font-size: 1.8em;
+      color: #000;
+      font-weight: 600;
+    }
+
+    #banner img {
+      height: 42px;
+    }
+
+    #map {
+      flex: 1;
+      border-radius: 6px;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.15);
+      margin: 6px;
+    }
+
+    .info { font-size: 13px; }
+
+    .popup-image {
+      max-width: 150px;
+      max-height: 150px;
+      display: block;
+      margin: 0 auto 4px auto;
+      border-radius: 4px;
+    }
+
+    footer {
+      background-color: #fafafa;
+      padding: 16px;
+      font-size: 14px;
+      border-top: 1px solid #ccc;
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 10px;
+    }
+
+    footer a {
+      color: #0066cc;
+      text-decoration: none;
+      position: relative;
+    }
+
+    footer a::after {
+      content: "";
+      position: absolute;
+      width: 0;
+      height: 2px;
+      left: 0;
+      bottom: -2px;
+      background: #0066cc;
+      transition: width 0.3s ease;
+    }
+
+    footer a:hover::after {
+      width: 100%;
+    }
+  </style>
+</head>
+<body>
+  <!-- Banner -->
+  <div id="banner">
+    <a href="https://lpky.org/"><img src="Logos/StateLogo.png" alt="State Party Logo"></a>
+    <h1>County Affiliates</h1>
+  </div>
+
+  <!-- Map -->
+  <div id="map"></div>
+
+  <!-- Footer -->
+  <footer>
+    <div><a href="https://www.facebook.com/LPKentucky">📢 Don’t See Your County in Gold? Reach out to us about getting organized</a></div>
+  </footer>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script>
+    const map = L.map('map').setView([37.8, -96], 5);
+
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: '© OpenStreetMap contributors',
+      maxZoom: 19
+    }).addTo(map);
+
+    const countiesLayer = L.geoJSON(null, {
+      style: feature => {
+        const affiliated = feature.properties && feature.properties.Affiliated;
+        const coordinator = feature.properties && feature.properties.Coordinator;
+
+        if (affiliated && affiliated.toLowerCase() === "yes") {
+          return { color: '#000', weight: 1, fillColor: '#FFC300', fillOpacity: 0.7 };
+        } else if (coordinator && coordinator.trim() !== "") {
+          return { color: '#000', weight: 1, fillColor: '#FFEB99', fillOpacity: 0.6 };
+        } else {
+          return { color: '#000', weight: 1, fillOpacity: 0.4, fillColor: '#555' };
+        }
+      },
+      onEachFeature: (feature, layer) => {
+        const affiliated = feature.properties && feature.properties.Affiliated;
+        const coordinator = feature.properties && feature.properties.Coordinator;
+
+        if ((affiliated && affiliated.toLowerCase() === "yes") || (coordinator && coordinator.trim() !== "")) {
+          const name = feature.properties.NAME || feature.properties.name || 'Unnamed';
+          const chair = feature.properties.Chair || 'N/A';
+          const vicechair = feature.properties.ViceChair || 'N/A';
+          const secretary = feature.properties.Secretary || 'N/A';
+          const treasurer = feature.properties.Treasurer || 'N/A';
+          const magisterial = feature.properties.Magisterial || 'N/A';
+          const contact = feature.properties.Contact || '#';
+          const logo = feature.properties.Logo || '';
+          const coord = coordinator || 'N/A';
+
+          const popupContent = `
+            ${logo ? `<img src="${logo}" alt="County Affiliate Logo" class="popup-image">` : ''}
+            <strong>${name}</strong><br>
+            Chair: ${chair}<br>
+            Vice Chair: ${vicechair}<br>
+            Secretary: ${secretary}<br>
+            Treasurer: ${treasurer}<br>
+            Magisterial: ${magisterial}<br>
+            Coordinator: ${coord}<br>
+            <a href="${contact}">Contact</a>
+          `;
+
+          layer.bindPopup(popupContent);
+
+          layer.on('mouseover', () => layer.setStyle({ fillOpacity: 0.8 }));
+          layer.on('mouseout', () => countiesLayer.resetStyle(layer));
+        }
+      }
+    }).addTo(map);
+
+    fetch('KyCounties.geojson')
+      .then(resp => {
+        if (!resp.ok) throw new Error(`HTTP ${resp.status} ${resp.statusText}`);
+        return resp.json();
+      })
+      .then(data => {
+        countiesLayer.addData(data);
+        const bounds = countiesLayer.getBounds();
+        if (bounds.isValid()) map.fitBounds(bounds, { padding: [20, 20] });
+      })
+      .catch(err => {
+        console.error('GeoJSON load error:', err);
+        L.control({ position: 'topright' }).onAdd = function () {
+          const div = L.DomUtil.create('div', 'info');
+          div.style.background = 'white';
+          div.style.padding = '6px';
+          div.style.border = '1px solid rgba(0,0,0,0.2)';
+          div.innerHTML = `<strong>Error loading counties.geojson</strong><br>${err.message}`;
+          return div;
+        }.addTo(map);
+      });
+  </script>
+</body>
+</html>
+
